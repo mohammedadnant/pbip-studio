@@ -1,0 +1,19 @@
+{
+  "baseline": {
+    "workspace_id": "REPLACE_WITH_WORKSPACE_UUID",
+    "model_id": "REPLACE_WITH_MODEL_UUID"
+  },
+  "candidate": {
+    "workspace_id": "REPLACE_WITH_WORKSPACE_UUID",
+    "model_id": "REPLACE_WITH_MODEL_UUID"
+  },
+  "tests": [
+    {
+      "name": "Total revenue",
+      "query": "EVALUATE ROW(\"Revenue\", [Total Revenue])",
+      "abs_tol": 0.01,
+      "rel_tol": 0,
+      "allow_empty": false
+    }
+  ]
+}
