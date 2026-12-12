@@ -136,14 +136,30 @@ class Client:
         return report_metadata(parts)
 
 
+def access_summary(item):
+    users=item.get("users")
+    if not isinstance(users,list):
+        return None
+    roles=Counter()
+    guests=0
+    for user in users:
+        role=next((v for k,v in user.items() if k.endswith("AccessRight")
+                   and isinstance(v,str)), "Unknown")
+        roles[role]+=1
+        guests+=int("#EXT#" in str(user.get("identifier","")).upper())
+    return {"principal_count":len(users),"roles":dict(roles),"guest_marker_count":guests}
+
+
 def add_workspace(s,w):
     wid=w["id"]
     s["workspaces"].append({"id":wid,"name":w.get("name"),
-                            "capacity_id":w.get("capacityId"),"type":w.get("type")})
+                            "capacity_id":w.get("capacityId"),"type":w.get("type"),
+                            "access_summary":access_summary(w)})
     for r in w.get("reports",[]):
         s["reports"].append({"id":r["id"],"workspace_id":wid,"name":r.get("name"),
                              "model_id":r.get("datasetId"),"report_type":r.get("reportType"),
-                             "definition_status":"not-requested"})
+                             "definition_status":"not-requested","access_summary":access_summary(r),
+                             "created_at":r.get("createdDateTime")})
     for m in w.get("datasets",[]):
         tables=m.get("tables")
         result=[]
@@ -161,11 +177,29 @@ def add_workspace(s,w):
                             "schema_status":"scanner-tables-returned" if isinstance(tables,list) and tables else "unknown",
                             "is_refreshable":m.get("isRefreshable"),
                             "sensitivity_label_id":(m.get("sensitivityLabel") or {}).get("labelId"),
-                            "relationship_count":len(m["relationships"]) if isinstance(m.get("relationships"),list) else None,
+                            ""relationship_count":len(m["relationships"]) if isinstance(m.get("relationships"),list) else None,
+                            "relationships":[{k:r.get(k) for k in ("fromTable","fromColumn","toTable","toColumn","isActive","crossFilteringBehavior","fromCardinality","toCardinality")} for r in m["relationships"]] if isinstance(m.get("relationships"),list) else None,
+                            "access_summary":access_summary(m),
                             "datasource_count":len(m["datasourceUsages"]) if isinstance(m.get("datasourceUsages"),list) else None})
     for key in ("dashboards","dataflows"):
         for item in w.get(key,[]):
             s["other_items"].append({"id":item["id"],"workspace_id":wid,"type":key,"name":item.get("name")})
+
+
+def activity_pages(c,url):
+    seen=set()
+    while url:
+        if url in seen:
+            raise APIError("Activity pagination loop")
+        seen.add(url)
+        data=c.get(url)
+        if not isinstance(data.get("activityEventEntities"),list):
+            raise APIError("Missing activity events")
+        yield from data["activityEventEntities"]
+        url=data.get("continuationUri")
+        if not url and data.get("continuationToken"):
+            url=PBI+"/admin/activityevents?"+urlencode(
+                {"continuationToken":data["continuationToken"]})
 
 
 def collect_usage(c,s,days):
@@ -175,35 +209,38 @@ def collect_usage(c,s,days):
     complete,counts,excluded=[],Counter(),set()
     for offset in range(days,0,-1):
         day=today-timedelta(days=offset)
-        start=day.isoformat()+"T00:00:00.000"
-        end=day.isoformat()+"T23:59:59.999"
+        start=day.isoformat()+"T00:00:00.000Z"
+        end=day.isoformat()+"T23:59:59.999Z"
         url=PBI+"/admin/activityevents?"+urlencode({"startDateTime":"'"+start+"'",
                                                    "endDateTime":"'"+end+"'",
                                                    "$filter":"Activity eq 'ViewReport'"})
         seen=set()
         daily=Counter()
         try:
-            for event in c.pages(url,"activityEventEntities","continuationUri"):
+            for event in activity_pages(c,url):
                 if event.get("Activity")!="ViewReport":
                     continue
                 eid=event.get("Id")
-                if not eid or eid in seen:
+                if not eid:
+                    raise APIError("ViewReport event missing event ID")
+                if eid in seen:
                     continue
                 seen.add(eid)
                 rid=event.get("ReportId")
-                if rid:
-                    daily[rid]+=1
+                if not rid:
+                    raise APIError("ViewReport event missing report ID")
+                daily[uid(rid)]+=1
             counts.update(daily)
             complete.append(day.isoformat())
-        except APIError as e:
-            issue(s,day.isoformat(),"activity-"+str(e))
+        except (APIError,ValueError) as e:
+            issue(s,day.isoformat(),"activity-"+type(e).__name__)
     s["usage"]={"requested_days":days,"complete_days":complete,
                 "complete_window":len(complete)==days,
                 "views":dict(counts),"excluded_report_ids":list(excluded),
                 "note":"Completed UTC-day ViewReport events only; delayed, missing or other consumption is possible."}
 
 
-def cloud_scan(c, mode, workspace_ids=None, deep=False, usage_days=0):
+def cloud_scan(c, mode, workspace_ids=None, deep=False, usage_days=0, governance=False):
     s=snapshot({"mode":mode,"tenant_id":c.tenant,"workspace_ids":workspace_ids})
     selected={uid(x) for x in workspace_ids or []}
     if mode=="admin":
@@ -213,7 +250,7 @@ def cloud_scan(c, mode, workspace_ids=None, deep=False, usage_days=0):
         for start in range(0,len(ids),100):
             batch=ids[start:start+100]
             try:
-                scan=c.request(PBI+"/admin/workspaces/getInfo?lineage=true&datasourceDetails=true&datasetSchema=true&datasetExpressions=true",
+                scan=c.request(PBI+"/admin/workspaces/getInfo?lineage=true&datasourceDetails=true&datasetSchema=true&datasetExpressions=true"+("&getArtifactUsers=true" if governance else ""),
                                "POST",{"workspaces":batch})[2]
                 sid=uid(scan["id"])
                 for _ in range(120):

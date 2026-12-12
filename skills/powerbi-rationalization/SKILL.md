@@ -24,7 +24,7 @@ Optional --max-pairs controls computation budget; --limit controls returned cand
 
 ## Deliverables
 - Similar report pairs: IDs, structural score, same-model flag, definition fingerprint match, evidence limitations.
-- Exact captured model definition candidates and possible KPI conflicts.
+- Exact captured model definition candidates, matching scanner schema fingerprints (not semantic equivalence) and possible KPI conflicts.
 - Zero-view candidates only with documented complete observation window; known model-to-report dependencies.
 - Retain/merge/optimize/retirement-review recommendations, owner, business rationale, risk, validation and estimated benefit if defensible.
 - Explicitly identify excluded assets and unknown dependencies. No automatic retirements, deletion or publishing.

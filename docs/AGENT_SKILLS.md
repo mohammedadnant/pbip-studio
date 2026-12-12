@@ -30,11 +30,11 @@ The fixture contains synthetic report definitions for parser exercises, not a de
 | Implemented prototype | Not implemented / needs validation |
 |---|---|
 | Local PBIR metadata, TMDL file fingerprints | Complete TMDL parsing and legacy PBIX |
-| User/admin API inventory and scanner calls | Live Pro/PPU/Fabric tenant verification; tenant settings and identity edge cases |
+| User/admin API inventory, scanner calls, aggregate access summary and basic evidence-based review rules | Live Pro/PPU/Fabric tenant verification; tenant settings and identity edge cases |
 | Optional report-definition LRO retrieval | All report formats, schema validation, runtime visual checks |
 | Aggregate activity events | Historical storage, unique users, page-level usage, subscriptions |
 | Deterministic report similarity | Full column lineage, unused objects, near-duplicate semantic models |
-| Exact local model definition fingerprints and scanner KPI hashes | Semantic equivalence, semantic model definition download |
+| Exact local model definition fingerprints, scanner schema fingerprints and KPI hashes | Semantic equivalence, semantic model definition download |
 | DAX query suite / row comparisons and definition hashes | Performance benchmarks, RLS impersonation, automated screenshot diff |
 | JSON outputs | Polished Excel, HTML, PDF generation and scoring methodology |
 | Standard SKILL.md | Host-specific plugin manifests, standalone MCP server, upstream PR |

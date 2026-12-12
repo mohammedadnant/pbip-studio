@@ -172,6 +172,20 @@ def assessment(s):
     reports, models = s["reports"], s["models"]
     model_ids = {m["id"] for m in models}
     findings = []
+    for item in s["workspaces"]+reports+models:
+        access=item.get("access_summary") or {}
+        if access.get("guest_marker_count",0):
+            findings.append({"id":item["id"],"type":"guest-marker-review",
+                             "severity":"review","count":access["guest_marker_count"]})
+    for m in models:
+        if m.get("relationship_count")==0 and len(m.get("tables") or [])>1:
+            findings.append({"id":m["id"],"type":"multi-table-no-reported-relationships",
+                             "severity":"review","note":"Disconnected tables may be intentional."})
+        tables=m.get("tables") or []
+        if tables and all(isinstance(t.get("measures"),list) for t in tables):
+            if not any(t["measures"] for t in tables):
+                findings.append({"id":m["id"],"type":"no-explicit-measures-returned",
+                                 "severity":"review","note":"Check implicit or hidden calculations."})
     for r in reports:
         if r.get("model_id") and r["model_id"] not in model_ids:
             findings.append({"id": r["id"], "type": "model-outside-inventory",
@@ -189,7 +203,8 @@ def assessment(s):
                 coverage=dict(report_definitions=sum(r.get("definition_status")=="parsed-pbir" for r in reports),
                               scanner_models=sum(m.get("schema_status")=="scanner-tables-returned" for m in models),
                               local_tmdl_indexes=sum(m.get("schema_status")=="local-tmdl-file-index" for m in models),
-                              usage_days=len((s.get("usage") or {}).get("complete_days", []))),
+                              usage_days=len((s.get("usage") or {}).get("complete_days", [])),
+                              access_summaries=sum(x.get("access_summary") is not None for x in s["workspaces"]+reports+models)),
                 findings=findings, collection_issues=s["issues"],
                 note="Counts describe collected evidence only; no overall health score or complete tenant claim.")
 
@@ -216,6 +231,25 @@ def report_similarity(a, b):
     return round(0.6 * fields + 0.4 * visuals, 6)
 
 
+def model_schema_fingerprint(model):
+    """Candidate fingerprint, not proof of semantic equivalence."""
+    tables=model.get("tables")
+    relationships=model.get("relationships")
+    if not tables or not isinstance(relationships,list):
+        return None
+    normalized=[]
+    for t in tables:
+        if not isinstance(t.get("columns"),list) or not isinstance(t.get("measures"),list):
+            return None
+        if not all(c.get("name") and c.get("type") for c in t["columns"]):
+            return None
+        if not all(m.get("expression_hash") for m in t["measures"]):
+            return None
+        normalized.append([t["name"], sorted((c["name"],c["type"]) for c in t["columns"]),
+                           sorted((m["name"],m["expression_hash"]) for m in t["measures"])])
+    return digest([sorted(normalized,key=lambda x:x[0]),sorted(digest(r) for r in relationships)])
+
+
 def rationalize(s, threshold=0.8, max_pairs=500000, limit=200):
     if not 0 <= threshold <= 1 or max_pairs < 1 or limit < 1:
         raise ValueError("Invalid comparison parameters")
@@ -238,10 +272,14 @@ def rationalize(s, threshold=0.8, max_pairs=500000, limit=200):
                     recommendation="business-owner-consolidation-review"))
     pairs.sort(key=lambda x: (-x["similarity"], x["a"], x["b"]))
     models = defaultdict(list)
+    schemas = defaultdict(list)
     kpis = defaultdict(list)
     for m in s["models"]:
         if m.get("definition_hash"):
             models[m["definition_hash"]].append(m["id"])
+        fingerprint=model_schema_fingerprint(m)
+        if fingerprint:
+            schemas[fingerprint].append(m["id"])
         for table in m.get("tables") or []:
             for measure in table.get("measures") or []:
                 if measure.get("expression_hash"):
@@ -252,7 +290,7 @@ def rationalize(s, threshold=0.8, max_pairs=500000, limit=200):
                  if len({x["expression_hash"] for x in v}) > 1 and
                     len({x["model"] for x in v}) > 1]
     usage = s.get("usage") or {}
-    days = usage.get("complete_days", [])
+    days = sorted(set(usage.get("complete_days", [])))
     observed = usage.get("views", {})
     # Absence in activity logs is not proof of disuse. No local or partial-day inference.
     low = [{"id": r["id"], "recorded_views": observed.get(r["id"], 0),
@@ -268,6 +306,7 @@ def rationalize(s, threshold=0.8, max_pairs=500000, limit=200):
                 total_reports=len(reports), evaluated_pairs=total, comparable_pairs=comparable,
                 matching_pairs=len(pairs), report_candidates=pairs[:limit],
                 identical_definition_model_candidates=[v for v in models.values() if len(v)>1],
+                matching_model_schema_candidates=[v for v in schemas.values() if len(v)>1],
                 kpi_conflict_candidates=conflicts[:limit], zero_view_candidates=low[:limit],
                 usage_complete_days=days, known_model_dependents=dict(dependencies),
                 limitations=["Structural similarity is not business equivalence.",

@@ -26,7 +26,7 @@ python -m pbip_skills scan-cloud --tenant TENANT_UUID --mode user --workspace WO
 # Admin scan, only when authorized:
 python -m pbip_skills scan-cloud --tenant TENANT_UUID --mode admin --usage-days 7 --out .pbip-assessment/admin.json
 ~~~
-Optional --deep-reports attempts PBIR retrieval for the selected scope; report access failures. Use --workspace repeatedly to restrict collection. The runtime does not send results to an LLM.
+Optional --governance requests aggregate access counts on an admin scan (no individual identifiers stored). Optional --deep-reports attempts PBIR retrieval for the selected scope; report access failures. Use --workspace repeatedly to restrict collection. The runtime does not send results to an LLM.
 
 ## Deliverables
 - Scope/identity and scan date; counts of discovered workspaces, reports, models, dashboards/dataflows.

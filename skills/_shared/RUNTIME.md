@@ -7,6 +7,7 @@ The canonical repository is https://github.com/mohammedadnant/pbip-studio (featu
 - User mode: Azure CLI delegated account, explicit tenant, Power BI REST groups/items. My Workspace is not included by the groups route. No admin rights granted. Confirm tenant and account with az account show before proceeding.
 - Admin mode: Metadata Scanner APIs, read-only admin privileges or properly authorized service principal. The CLI reuses existing Azure CLI sign-in; it does not create an application or accept/store client secrets. Detailed model metadata and expressions require tenant settings. Scanner does not guarantee complete metadata.
 - --deep-reports is opt-in; Fabric Get Report Definition requires item read and write permissions even for read-only retrieval. A 403 is coverage loss, not permission to elevate.
+- --governance requests artifact users on admin scans and retains role counts and guest markers only; it does not store names, emails or identifiers. Mark incomplete access summaries unknown.
 - --usage-days N uses N completed UTC days, 1–27, admin mode only. No individual user IDs stored; counts are ViewReport events, not unique users. Historical accumulation/scheduling is not implemented.
 - Read-only POSTs initiate scans, retrieve definitions or execute DAX queries. No update, publish, delete, permission changes, or refresh requests.
 - Use explicit --workspace IDs for least privilege. Azure CLI must already be authenticated to the requested tenant. Verify organization-specific consent, roles and license prerequisites.

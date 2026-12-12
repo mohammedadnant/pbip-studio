@@ -24,6 +24,7 @@ def main(argv=None):
     scan.add_argument("--workspace",action="append")
     scan.add_argument("--deep-reports",action="store_true")
     scan.add_argument("--usage-days",type=int,default=0,choices=range(28))
+    scan.add_argument("--governance",action="store_true",help="Admin-only aggregate artifact access summaries")
     scan.add_argument("--out",required=True)
     for name in ("assess","rationalize"):
         a=sp.add_parser(name)
@@ -52,9 +53,9 @@ def main(argv=None):
         if a.command=="scan-local":
             value=engine.local_scan(a.root)
         elif a.command=="scan-cloud":
-            if a.usage_days and a.mode!="admin":
-                raise ValueError("Usage requires admin mode")
-            value=cloud_scan(Client(a.tenant),a.mode,a.workspace,a.deep_reports,a.usage_days)
+            if (a.usage_days or a.governance) and a.mode!="admin":
+                raise ValueError("Usage and governance flags require admin mode")
+            value=cloud_scan(Client(a.tenant),a.mode,a.workspace,a.deep_reports,a.usage_days,a.governance)
         elif a.command=="assess":
             value=engine.assessment(engine.load_snapshot(a.snapshot))
         elif a.command=="rationalize":

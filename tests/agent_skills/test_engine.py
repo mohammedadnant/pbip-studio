@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from pbip_skills import engine
-from pbip_skills.cloud import add_workspace, uid, dax_rows, APIError
+from pbip_skills.cloud import add_workspace, uid, dax_rows, APIError, activity_pages
 
 ROOT=Path(__file__).resolve().parents[2]
 FIXTURE=ROOT/"examples"/"agent-skills"/"projects"
@@ -86,6 +86,34 @@ class EngineTests(unittest.TestCase):
                 {"name":"Sales","measures":[{"name":"Revenue","expression":expr}]}]}]})
         self.assertNotIn("SUM(",json.dumps(s))
         self.assertEqual(len(engine.rationalize(s)["kpi_conflict_candidates"]),1)
+
+    def test_scanner_schema_candidates(self):
+        s=engine.snapshot({"mode":"admin"})
+        for i in range(2):
+            add_workspace(s,{"id":str(i),"datasets":[{"id":str(i),"relationships":[],
+                "tables":[{"name":"Sales","columns":[{"name":"Amount","dataType":"Double"}],
+                "measures":[{"name":"Revenue","expression":"SUM(Sales[Amount])"}]}]}]})
+        self.assertEqual(engine.rationalize(s)["matching_model_schema_candidates"],[["0","1"]])
+
+    def test_governance_no_identity_leak(self):
+        s=engine.snapshot({"mode":"admin"})
+        add_workspace(s,{"id":"w","reports":[{"id":"r","users":[
+            {"identifier":"someone#EXT#@example.test","reportUserAccessRight":"Read"}]}]})
+        self.assertNotIn("someone",json.dumps(s))
+        self.assertEqual(engine.assessment(s)["findings"][0]["type"],"guest-marker-review")
+
+    def test_activity_token_pagination(self):
+        class Fake:
+            def __init__(self):
+                self.calls=[]
+            def get(self,url):
+                self.calls.append(url)
+                if len(self.calls)==1:
+                    return {"activityEventEntities":[{"Id":"a"}],"continuationToken":"next"}
+                return {"activityEventEntities":[{"Id":"b"}]}
+        fake=Fake()
+        self.assertEqual([x["Id"] for x in activity_pages(fake,"first")],["a","b"])
+        self.assertIn("continuationToken=next",fake.calls[1])
 
     def test_reject_invalid_uuid(self):
         with self.assertRaises(ValueError):
