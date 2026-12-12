@@ -1,0 +1,29 @@
+name: Community agent skills checks
+on:
+  push:
+    branches: [feature/powerbi-agent-skills]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.10', '3.12']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Compile
+        run: python -m compileall -q pbip_skills
+      - name: Offline unit tests
+        run: python -m unittest discover -s tests/agent_skills -v
+      - name: CLI smoke tests
+        run: |
+          python -m pbip_skills --help
+          python -m pbip_skills scan-local examples/agent-skills/projects --out .pbip-assessment/demo.json
+          python -m pbip_skills assess .pbip-assessment/demo.json --out .pbip-assessment/assessment.json
+          python -m pbip_skills rationalize .pbip-assessment/demo.json --out .pbip-assessment/rationalization.json

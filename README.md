@@ -1,5 +1,7 @@
 # PBIP Studio
 
+> **Experimental community skills branch:** Assessment, rationalization and regression-testing agent skills, with a shared Python CLI. See [Agent Skills Quick Start](docs/AGENT_SKILLS.md). The existing desktop application remains unchanged.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-blue)](https://www.microsoft.com/windows)
